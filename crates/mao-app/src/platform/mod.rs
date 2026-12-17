@@ -33,6 +33,20 @@ pub fn window_attributes(
     attributes
 }
 
+/// Whether presenting should wait for vsync (`Fifo`).
+///
+/// Not on Wayland: the compositor already syncs to the display and never
+/// tears, and NVIDIA's Wayland `Fifo` can block the UI thread inside the
+/// driver (seconds, or for good) while it waits for the compositor.
+/// Redraws are paced by frame callbacks instead (`pre_present_notify`).
+pub fn wants_vsync(window: &winit::window::Window) -> bool {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    !matches!(
+        window.window_handle().map(|h| h.as_raw()),
+        Ok(RawWindowHandle::Wayland(_))
+    )
+}
+
 /// The app icon for the window (title bar / Alt+Tab / taskbar).
 /// Windows: the `.ico` embedded in the exe by build.rs (every size, crisp).
 /// Elsewhere: a 64 px copy (Wayland ignores window icons; X11 uses it).

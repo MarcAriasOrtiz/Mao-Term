@@ -57,7 +57,8 @@ pub enum FrameOutcome {
 pub struct RendererOptions {
     /// Prefer the integrated/low-power GPU (default) or the high-performance one.
     pub high_performance: bool,
-    /// Wait for vsync (`Fifo`). Disabling it uses `Mailbox` when available.
+    /// Wait for vsync (`Fifo`). Disabling it uses `Mailbox`, else
+    /// `Immediate`, when available.
     pub vsync: bool,
     /// Background opacity (0–1). Below 1 the surface is created with alpha
     /// (on Windows through DirectComposition) so the desktop / a system
@@ -203,12 +204,14 @@ impl Renderer {
             .get_default_config(&adapter, size.0.max(1), size.1.max(1))
             .ok_or(RenderError::UnsupportedSurface)?;
         let caps = surface.get_capabilities(&adapter);
-        config.present_mode =
-            if !options.vsync && caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
-                wgpu::PresentMode::Mailbox
-            } else {
-                wgpu::PresentMode::Fifo
-            };
+        config.present_mode = if options.vsync {
+            wgpu::PresentMode::Fifo
+        } else {
+            [wgpu::PresentMode::Mailbox, wgpu::PresentMode::Immediate]
+                .into_iter()
+                .find(|m| caps.present_modes.contains(m))
+                .unwrap_or(wgpu::PresentMode::Fifo)
+        };
         let mut opacity = 1.0;
         // Linux compositors take a surface with alpha at no cost, so it is
         // always requested there: opacity can then change live from 1 too, and

@@ -300,6 +300,7 @@ impl App {
                 scale,
             },
             RendererOptions {
+                vsync: crate::platform::wants_vsync(&window),
                 opacity: self.config.window.opacity,
                 tint: self.config.window.tint,
                 ..RendererOptions::default()
@@ -425,6 +426,9 @@ impl App {
         let Some(w) = self.win.as_mut() else {
             return;
         };
+        // Wayland: asks for a frame callback, so the next redraw waits for
+        // the compositor instead of outrunning the display (no vsync there).
+        w.window.pre_present_notify();
         match w.draw(background) {
             Ok(FrameOutcome::Presented) => {
                 if !w.shown {
