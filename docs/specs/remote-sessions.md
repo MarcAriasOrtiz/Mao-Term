@@ -63,7 +63,9 @@ always labeled so you know which machine you are looking at.
 
 - Focused pane remote → tree root = remote cwd if known, else the remote home (`~`). Header
   `web1:~/app` with the host chip. Focus a local pane → local tree again (each keeps its expansion
-  state).
+  state). A focused document pane showing a server file counts as on that server (tree, relisting
+  and monitor stay there, while a pane is still connected to it), not as this PC: its local copy's
+  folder only holds the files opened so far.
 - Listing is on demand (expanding a folder), gitignore not applied remotely (v1), hidden files
   as locally.
 

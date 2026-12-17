@@ -505,6 +505,24 @@ impl Win {
             self.feed_remote_tree();
             return;
         }
+        // A server file is focused: stay on that server's tree (its local
+        // copy's folder only holds the files opened so far).
+        if let Some((host, path)) = self.focused_doc_server() {
+            self.sidebar.files.switch_machine(Some(host.clone()));
+            self.sidebar.files.remote_note =
+                crate::remote::state_label(&host, self.remotes.state(&host));
+            self.sidebar.files.install_offer = false;
+            if self.sidebar.files.tree.root().is_none()
+                && let Some((dir, _)) = path.rsplit_once('/')
+            {
+                let dir = if dir.is_empty() { "/" } else { dir };
+                self.sidebar
+                    .files
+                    .set_remote_root(std::path::Path::new(dir));
+            }
+            self.feed_remote_tree();
+            return;
+        }
         let root = self.current_cwd().or_else(|| {
             std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
         });
@@ -2409,6 +2427,27 @@ impl Win {
         hosts
     }
 
+    /// The focused document's server and the file's path there, when it
+    /// shows a server file and a pane is still connected to that server.
+    /// Focusing it keeps the panels on that server (not this PC).
+    fn focused_doc_server(&self) -> Option<(String, String)> {
+        let (host, path) = self.ws.focused_doc()?.remote.as_deref()?.split_once(':')?;
+        self.connected_hosts()
+            .iter()
+            .any(|h| h == host)
+            .then(|| (host.to_owned(), path.to_owned()))
+    }
+
+    /// The server the focused pane is about: a terminal's `ssh` session or
+    /// a server file in a document pane.
+    fn focused_host(&self) -> Option<String> {
+        self.ws
+            .focused_pane()
+            .and_then(|p| p.remote.as_ref())
+            .map(|r| r.host.clone())
+            .or_else(|| self.focused_doc_server().map(|(host, _)| host))
+    }
+
     /// The first pane connected to `host`, with its tab.
     fn pane_on(&self, host: &str) -> Option<(PaneId, usize)> {
         self.ws.tabs.iter().enumerate().find_map(|(t, tab)| {
@@ -2450,11 +2489,7 @@ impl Win {
     /// The monitor's machine chips and the chosen server's sample/state.
     fn refresh_monitor(&mut self) {
         let hosts = self.connected_hosts();
-        let focused = self
-            .ws
-            .focused_pane()
-            .and_then(|p| p.remote.as_ref())
-            .map(|r| r.host.clone());
+        let focused = self.focused_host();
         let monitor = &mut self.sidebar.monitor;
         if monitor.followed != focused {
             monitor.followed.clone_from(&focused);
@@ -2745,11 +2780,7 @@ impl Win {
             }
             Panel::Agents => needs.ps = hosts,
             Panel::Files => {
-                needs.files = self
-                    .ws
-                    .focused_pane()
-                    .and_then(|p| p.remote.as_ref())
-                    .map(|r| r.host.clone());
+                needs.files = self.focused_host();
                 if needs.files.is_some() && needs.files == self.sidebar.files.machine {
                     needs.dirs = self
                         .sidebar
