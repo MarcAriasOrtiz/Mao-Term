@@ -1,0 +1,21 @@
+# Weekly PRs for dependency updates: a yanked crate or a fixed advisory gets
+# a lockfile bump without waiting for CI to break.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    # Lockfile-only bumps within the existing requirements, grouped in one PR;
+    # major versions are updated by hand (they may need code changes).
+    groups:
+      cargo:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
