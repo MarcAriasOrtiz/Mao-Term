@@ -11,7 +11,9 @@ all-features = false
 
 [advisories]
 version = 2
-yanked = "deny"
+# A yanked crate is not a vulnerability and breaks CI with no code change;
+# warn, and let Dependabot bump the lockfile. RustSec advisories still fail.
+yanked = "warn"
 
 [licenses]
 version = 2
