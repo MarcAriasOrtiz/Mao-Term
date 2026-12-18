@@ -11,7 +11,7 @@ publish.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
 notify = "8.2"
 pulldown-cmark = { version = "0.13", default-features = false }
-resvg = "0.50"
+resvg = "0.51"
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "default-themes", "regex-fancy"] }
 tracing.workspace = true
 two-face = { version = "0.5.2", default-features = false, features = ["syntect-fancy"] }
