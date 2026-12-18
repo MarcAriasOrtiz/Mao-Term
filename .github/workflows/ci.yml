@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs these checks before packaging a tag.
+  workflow_call:
 
 env:
   CARGO_TERM_COLOR: always

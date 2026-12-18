@@ -49,7 +49,7 @@ Packages land in `target/release/`. Releasing: bump `version` in the root `Cargo
 - AppImage: cargo-packager caches `AppRun` with mode 0764, and appimagetool (since 2026-11) refuses an `AppRun` that others can't execute. The workflow puts `AppRun` in the cache with mode 0755 before packaging; locally: `chmod 755 ~/.cache/.cargo-packager/AppImage/AppRun-x86_64`.
 - The packaging step retries up to 3 times: cargo-packager's tool downloads from GitHub release assets fail now and then (NSIS: status 618).
 - `.deb` `Maintainer` comes from `authors` in the packager config.
-- `.github/workflows/release.yml`: matrix `windows-latest` (nsis) and `ubuntu-22.04` (deb, appimage; oldest runner → lowest glibc); checks the tag equals the Cargo version; prints `ldd` of the Linux binary; a final job drafts the release.
+- `.github/workflows/release.yml`: first runs the CI checks (`ci.yml` as a reusable workflow: fmt, clippy, test, cargo-deny), so a red tag fails before packaging; then matrix `windows-latest` (nsis) and `ubuntu-22.04` (deb, appimage; oldest runner → lowest glibc); checks the tag equals the Cargo version; prints `ldd` of the Linux binary; a final job drafts the release.
 
 ## Performance
 
