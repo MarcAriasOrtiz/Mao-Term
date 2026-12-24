@@ -4116,7 +4116,18 @@ impl ApplicationHandler<UserEvent> for App {
                 session,
                 event,
             } => {
+                // A command given with -e that ends well leaves nothing to
+                // see: its pane closes. With an error it stays, to be read.
+                let done = matches!(event, TerminalEvent::Exited(Some(0)))
+                    && START_RUN.get() == Some(&(pane, session))
+                    && w.sessions.get(&pane) == Some(&session);
                 w.on_terminal_event(pane, session, event);
+                if done {
+                    if w.close_pane_now(&self.config, pane) == Flow::Quit {
+                        event_loop.exit();
+                    }
+                    return;
+                }
                 if let Some(path) = w.pending_open.take() {
                     w.open_document(&self.config, &path, false);
                 }
@@ -4287,7 +4298,13 @@ impl App {
             tracing::warn!(name, "theme not found");
             return;
         };
-        if self.config.palette != theme_with_overrides(&self.config, &theme) {
+        // Leaving the picker without choosing goes back to the desktop's colors.
+        let back_to_desktop = !keep && w.palette.is_none() && self.config.desktop_look().is_some();
+        if back_to_desktop {
+            self.config.set_theme(&theme);
+            self.config.apply_desktop_colors();
+            w.apply_theme(&self.config);
+        } else if self.config.palette != theme_with_overrides(&self.config, &theme) {
             self.config.set_theme(&theme);
             w.apply_theme(&self.config);
         } else {
@@ -4298,7 +4315,9 @@ impl App {
         w.window.request_redraw();
         if keep {
             match mao_config::config_file_path() {
-                Some(path) => match mao_config::themes::save_choice(&path, &theme.name) {
+                Some(path) => match mao_config::themes::save_choice(&path, &theme.name)
+                    .and_then(|()| stop_following(&mut self.config, &path))
+                {
                     Ok(()) => {
                         self.config_saved_at = Some(Instant::now());
                         tracing::info!(theme = theme.name, "theme saved");
@@ -4421,6 +4440,11 @@ fn apply_change(
     use crate::settings::Change;
     use mao_config::edit::Value;
     match change.clone() {
+        // The file is loaded again once saved, which brings the other look.
+        Change::FollowDesktop(on) => {
+            config.follow_desktop.0 = on;
+            Some(("", "follow_desktop", Value::Bool(on)))
+        }
         Change::PickTheme => {
             w.run(config, Action::SelectTheme);
             None
@@ -4524,6 +4548,16 @@ fn apply_change(
             None
         }
     }
+}
+
+/// Choosing a theme here means not wanting the desktop's any more.
+fn stop_following(config: &mut Config, path: &std::path::Path) -> std::io::Result<()> {
+    if config.desktop_look().is_none() {
+        return Ok(());
+    }
+    config.follow_desktop.0 = false;
+    let off = mao_config::edit::Value::Bool(false);
+    mao_config::edit::set(path, "", "follow_desktop", off)
 }
 
 /// While the theme picker previews a theme, a reload keeps the preview on
@@ -4654,16 +4688,20 @@ fn spawn_terminal(
 ) -> anyhow::Result<Terminal> {
     let palette = term_palette(config);
     let proxy = proxy.clone();
+    let start = take_start_command(pane, session);
+    let runs_command = start.is_some();
+    let (program, args) = start.map_or_else(
+        || (config.shell.program.clone(), config.shell.args.clone()),
+        |(program, args)| (Some(program), args),
+    );
     let terminal = Terminal::spawn(
         SpawnOptions {
-            program: config.shell.program.clone(),
-            args: config.shell.args.clone(),
+            program,
+            args,
             working_directory: cwd.filter(|p| p.is_dir()).or_else(default_cwd),
             scrollback: config.terminal.scrollback,
             palette,
-            integration_dir: config
-                .shell
-                .integration
+            integration_dir: (config.shell.integration && !runs_command)
                 .then(|| mao_config::data_dir().map(|d| d.join("shell-integration")))
                 .flatten(),
         },
@@ -4678,6 +4716,26 @@ fn spawn_terminal(
         },
     )?;
     Ok(terminal)
+}
+
+/// The command given with `-e`, until the first pane takes it, and that
+/// pane and session.
+static START_COMMAND: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+static START_RUN: std::sync::OnceLock<(PaneId, u64)> = std::sync::OnceLock::new();
+
+/// Records the `-e` command: the first pane runs it instead of the shell.
+pub fn set_start_command(command: Vec<String>) {
+    if let Ok(mut slot) = START_COMMAND.lock() {
+        *slot = Some(command);
+    }
+}
+
+/// The `-e` command as program and arguments, once.
+fn take_start_command(pane: PaneId, session: u64) -> Option<(String, Vec<String>)> {
+    let mut command = START_COMMAND.lock().ok()?.take()?.into_iter();
+    let program = command.next()?;
+    let _ = START_RUN.set((pane, session));
+    Some((program, command.collect()))
 }
 
 /// The folder given with `--cwd` (set once at startup, before any shell).

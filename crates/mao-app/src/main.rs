@@ -31,7 +31,16 @@ fn main() -> anyhow::Result<()> {
     let started = Instant::now();
     init_logging();
     platform::init_process();
-    if let Some(dir) = start_dir_arg(std::env::args_os().skip(1)) {
+    let (args, command) = split_command(std::env::args_os().skip(1));
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        use std::io::Write as _;
+        writeln!(std::io::stdout(), "Mao-Term {}", env!("CARGO_PKG_VERSION"))?;
+        return Ok(());
+    }
+    if !command.is_empty() {
+        app::set_start_command(command);
+    }
+    if let Some(dir) = start_dir_arg(args.into_iter()) {
         match std::path::absolute(&dir) {
             Ok(dir) => app::set_start_dir(dir),
             Err(e) => tracing::warn!("--cwd {}: {e}", dir.display()),
@@ -67,6 +76,22 @@ fn main() -> anyhow::Result<()> {
     let mut app = app::App::new(config, fonts, history, event_loop.create_proxy(), started);
     event_loop.run_app(&mut app).context("event loop error")?;
     app.exit_result()
+}
+
+/// Splits off the command after `-e` (or `--`): everything that follows is
+/// the program and its arguments, as in other terminals.
+fn split_command(args: impl Iterator<Item = OsString>) -> (Vec<OsString>, Vec<String>) {
+    let mut own: Vec<OsString> = args.collect();
+    let Some(at) = own.iter().position(|a| a == "-e" || a == "--") else {
+        return (own, Vec::new());
+    };
+    let command = own
+        .split_off(at)
+        .into_iter()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    (own, command)
 }
 
 /// The folder in `--cwd DIR` / `--cwd=DIR` (Explorer's "Open in Mao-Term"),
@@ -136,12 +161,22 @@ fn init_logging() {
 
 #[cfg(test)]
 mod tests {
-    use super::start_dir_arg;
+    use super::{split_command, start_dir_arg};
     use std::ffi::OsString;
     use std::path::PathBuf;
 
     fn parse(args: &[&str]) -> Option<PathBuf> {
         start_dir_arg(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn command_argument() {
+        let split = |args: &[&str]| split_command(args.iter().map(OsString::from));
+        assert_eq!(split(&["--cwd", "x"]).1, Vec::<String>::new());
+        let (own, command) = split(&["--cwd", "x", "-e", "sh", "-c", "a -e b"]);
+        assert_eq!(own, ["--cwd", "x"]);
+        assert_eq!(command, ["sh", "-c", "a -e b"]);
+        assert_eq!(split(&["-e"]).1, Vec::<String>::new());
     }
 
     #[test]

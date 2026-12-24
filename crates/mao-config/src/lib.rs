@@ -4,6 +4,7 @@
 //! See `docs/specs/config-theming.md`.
 
 mod color;
+pub mod desktop;
 pub mod edit;
 pub mod themes;
 pub mod watch;
@@ -13,6 +14,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 pub use color::Rgb;
+pub use desktop::{DesktopLook, FollowDesktop};
 
 /// File name of the user configuration inside [`config_dir`].
 pub const CONFIG_FILE_NAME: &str = "config.toml";
@@ -54,6 +56,11 @@ pub struct Config {
     pub mascot: MascotConfig,
     pub sidebar: SidebarConfig,
     pub ssh: SshConfig,
+    /// Whether the desktop's look (`desktop.toml`) is used when there is one.
+    pub follow_desktop: FollowDesktop,
+    /// `desktop.toml`, filled in when loading.
+    #[serde(skip)]
+    pub desktop: Option<Box<DesktopLook>>,
     /// The resolved colors (theme + overrides), filled in when loading.
     #[serde(skip)]
     pub palette: ThemeConfig,
@@ -420,6 +427,37 @@ impl Config {
         };
         self.colors.apply(&mut palette);
         self.palette = palette;
+        self.apply_desktop_colors();
+    }
+
+    /// The desktop's look, when there is one and it is followed.
+    pub fn desktop_look(&self) -> Option<&DesktopLook> {
+        self.desktop.as_deref().filter(|_| self.follow_desktop.0)
+    }
+
+    /// Puts the followed desktop's colors in [`Self::palette`].
+    pub fn apply_desktop_colors(&mut self) {
+        if let Some(colors) = self.desktop_look().and_then(|d| d.colors.clone()) {
+            colors.apply(&mut self.palette);
+        }
+    }
+
+    /// Takes the desktop's look over the values of `config.toml`.
+    fn set_desktop(&mut self, look: Option<DesktopLook>) {
+        self.desktop = look.map(Box::new);
+        self.apply_desktop_colors();
+        let Some(look) = self.desktop_look().cloned() else {
+            return;
+        };
+        if let Some(family) = look.font.family {
+            self.font.family = family;
+        }
+        if let Some(size) = look.font.size {
+            self.font.size = size;
+        }
+        if let Some(opacity) = look.window.opacity {
+            self.window.opacity = opacity;
+        }
     }
 
     /// Switches to `theme` (keeping the `[colors]` overrides).
@@ -430,13 +468,17 @@ impl Config {
         self.palette = palette;
     }
 
-    /// Loads the configuration from `path`. A missing file yields the defaults.
+    /// Loads the configuration from `path`, with the desktop's look beside it
+    /// (`desktop.toml`). A missing file yields the defaults.
     pub fn load_from(path: &Path) -> Result<Self, ConfigError> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
+        let mut config = match std::fs::read_to_string(path) {
+            Ok(text) => Self::from_toml(&text).map_err(|source| ConfigError::Parse {
+                path: path.to_owned(),
+                source,
+            })?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 tracing::debug!(path = %path.display(), "no config file, using defaults");
-                return Ok(Self::default());
+                Self::default()
             }
             Err(source) => {
                 return Err(ConfigError::Read {
@@ -445,10 +487,10 @@ impl Config {
                 });
             }
         };
-        Self::from_toml(&text).map_err(|source| ConfigError::Parse {
-            path: path.to_owned(),
-            source,
-        })
+        config.set_desktop(desktop::load(
+            &path.with_file_name(desktop::DESKTOP_FILE_NAME),
+        ));
+        Ok(config)
     }
 
     /// Loads the user configuration from the default location, falling back to
@@ -493,6 +535,10 @@ pub const CONFIG_TEMPLATE: &str = r##"# Mao-Term configuration. Every value belo
 # Your own: a .toml file in the themes/ folder next to this one (same keys as [colors]).
 # Try them live: command palette (Ctrl+Shift+P) → Select Theme.
 # theme = "Mao Dark"
+
+# A desktop shell such as mao-shell can give Mao-Term its look (desktop.toml).
+# Turn off to always use the colors, font and opacity of this file.
+# follow_desktop = true
 
 # [font]
 # family = "JetBrains Mono"   # falls back to Cascadia Mono, Consolas, DejaVu Sans Mono…

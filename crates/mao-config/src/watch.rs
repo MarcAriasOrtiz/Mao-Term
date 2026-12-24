@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use notify::{RecursiveMode, Watcher};
 
+use crate::desktop::DESKTOP_FILE_NAME;
 use crate::{CONFIG_FILE_NAME, Config, ConfigError};
 
 /// Saves come in bursts (temp file, rename) and a slider drag writes many
@@ -70,9 +71,12 @@ fn theme_resolves(config: Config) -> Result<Config, ConfigError> {
     }
 }
 
-/// `config.toml` itself or a `.toml` file in `themes/`.
+/// `config.toml` itself, the desktop's look or a `.toml` file in `themes/`.
 fn is_config_file(path: &Path) -> bool {
-    if path.file_name().is_some_and(|n| n == CONFIG_FILE_NAME) {
+    if path
+        .file_name()
+        .is_some_and(|n| n == CONFIG_FILE_NAME || n == DESKTOP_FILE_NAME)
+    {
         return true;
     }
     path.extension().is_some_and(|e| e == "toml")
@@ -92,6 +96,7 @@ mod tests {
     fn filters_relevant_files() {
         assert!(is_config_file(Path::new("/c/mao-term/config.toml")));
         assert!(is_config_file(Path::new("/c/mao-term/themes/mine.toml")));
+        assert!(is_config_file(Path::new("/c/mao-term/desktop.toml")));
         assert!(!is_config_file(Path::new("/c/mao-term/config.toml.tmp")));
         assert!(!is_config_file(Path::new("/c/mao-term/other.toml")));
         assert!(!is_config_file(Path::new("/c/mao-term/themes/readme.md")));

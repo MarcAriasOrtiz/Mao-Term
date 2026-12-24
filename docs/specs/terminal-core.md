@@ -57,6 +57,7 @@ pub struct TerminalSession {
 - The `Term` lock is never held during I/O or GPU submit: the UI copies what it needs (damaged rows) and releases.
 - `Term` events (title, bell, clipboard, exit) → `UserEvent`.
 - Default shell: see the platforms table in `design.md`.
+- `mao-term -e <program> [args…]` (or `--`): the first pane runs that command instead of the shell, without shell integration. Everything after `-e` belongs to the command, so other options go before it. When it ends with code 0 its pane closes (and the window, if it was the only one); with an error it stays so the message can be read, and Enter starts the shell. `mao-term --version` prints the version.
 - Initial cwd: the focused pane's folder (new tab/split); otherwise the `--cwd <folder>`
   argument (Explorer's *Open in Mao-Term*); otherwise the folder Mao-Term was
   started in, unless that is the program's own folder (Start-menu/taskbar shortcuts start it

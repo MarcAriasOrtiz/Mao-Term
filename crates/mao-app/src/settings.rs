@@ -8,6 +8,7 @@ use crate::chrome::Metrics;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
+    FollowDesktop,
     Theme,
     NewTheme,
     Font,
@@ -60,6 +61,7 @@ pub enum Entry {
 /// What the user asked for (applied by the app, which owns the config).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
+    FollowDesktop(bool),
     PickTheme,
     NewTheme,
     PickFont,
@@ -244,6 +246,31 @@ pub fn entries(config: &Config, font_in_use: &str, translucency: bool) -> Vec<En
             Control::Button("Open folder".into()),
         ),
     ];
+    if let Some(look) = config.desktop.as_deref() {
+        let name = look.name.as_deref().unwrap_or("the desktop");
+        entries.insert(
+            1,
+            row(
+                Key::FollowDesktop,
+                "Follow the desktop",
+                &format!("The look comes from {name}. Off: choose it here."),
+                Control::Toggle(config.follow_desktop.0),
+            ),
+        );
+    }
+    // What the desktop decides has no control of its own here.
+    if let Some(look) = config.desktop_look() {
+        entries.retain(|e| {
+            let Entry::Row(r) = e else { return true };
+            !match r.key {
+                Key::Theme => look.colors.is_some(),
+                Key::Font => look.font.family.is_some(),
+                Key::FontSize => look.font.size.is_some(),
+                Key::Opacity => look.window.opacity.is_some(),
+                _ => false,
+            }
+        });
+    }
     // Acrylic/Mica are Windows 11 materials; elsewhere the compositor owns blur.
     if !cfg!(windows) {
         entries.retain(|e| !matches!(e, Entry::Row(r) if r.key == Key::Backdrop));
@@ -335,6 +362,7 @@ impl Row {
 
     fn toggle(&self, on: bool) -> Option<Change> {
         Some(match self.key {
+            Key::FollowDesktop => Change::FollowDesktop(on),
             Key::Editor => Change::Editor(on),
             Key::Suggestions => Change::Suggestions(on),
             Key::Mascot => Change::Mascot(on),
@@ -494,6 +522,28 @@ mod tests {
         assert_eq!(editor.activate(), Some(Change::Editor(false)));
         let theme = rows.iter().find(|r| r.key == Key::Theme).unwrap();
         assert_eq!(theme.activate(), Some(Change::PickTheme));
+    }
+
+    #[test]
+    fn the_desktop_takes_the_place_of_its_controls() {
+        let look = "name = \"mao-shell\"\n[colors]\n[font]\nsize = 12";
+        let mut config = Config {
+            desktop: mao_config::DesktopLook::from_toml(look).ok().map(Box::new),
+            ..Config::default()
+        };
+        let keys = |c: &Config| -> Vec<Key> {
+            rows(&entries(c, "Hack", true))
+                .iter()
+                .map(|r| r.key)
+                .collect()
+        };
+        let on = keys(&config);
+        assert_eq!(on[0], Key::FollowDesktop);
+        assert!(!on.contains(&Key::Theme) && !on.contains(&Key::FontSize));
+        assert!(on.contains(&Key::Font) && on.contains(&Key::Opacity));
+        config.follow_desktop.0 = false;
+        assert!(keys(&config).contains(&Key::Theme));
+        assert!(!keys(&Config::default()).contains(&Key::FollowDesktop));
     }
 
     #[test]
