@@ -27,7 +27,7 @@ mao-ui = { path = "crates/mao-ui" }
 # external
 anyhow = "1"
 directories = "6"
-pollster = "0.4"
+pollster = "1.0"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"
