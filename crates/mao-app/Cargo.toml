@@ -39,7 +39,7 @@ embed-resource = "3.0.12"
 
 [target.'cfg(windows)'.dependencies]
 # DWM glass, caption theming and the taskbar AppUserModelID (platform/windows.rs).
-windows-sys = { version = "0.61", features = ["Win32_Graphics_Dwm", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_Foundation"] }
+windows-sys = { version = "0.101", features = ["Win32_Graphics_Dwm", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_Foundation"] }
 
 # Installers (ADR 0007, docs/specs/packaging.md): `cargo packager --release`
 # from crates/mao-app (paths below are relative to it). Formats per OS:
